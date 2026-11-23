@@ -315,6 +315,22 @@ impl App {
 
             return;
         }
+        if let ServerNotificationThreadTarget::Thread(thread_id) = target
+            && let Some(side) = self.side_threads.get_mut(&thread_id)
+            && side.storage == crate::app_server_session::SideChatStorage::Temporary
+        {
+            match &notification {
+                ServerNotification::ItemStarted(started)
+                    if matches!(started.item.payload, ThreadItemPayload::UserMessage { .. }) =>
+                {
+                    side.handoff_history.record(&started.item.payload);
+                }
+                ServerNotification::ItemCompleted(completed) => {
+                    side.handoff_history.record(&completed.item.payload);
+                }
+                _ => {}
+            }
+        }
         self.handle_agent_picker_visibility_notification(app_server_client, &notification);
 
         if let ServerNotification::ThreadStarted(started) = &notification

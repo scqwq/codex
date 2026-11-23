@@ -60,6 +60,9 @@ impl ChatWidget {
                     return;
                 }
                 self.app_event_tx.send(AppEvent::FollowTranscript);
+                if self.try_submit_natural_side_handoff(&user_message) {
+                    return;
+                }
                 let should_submit_now = !self.thread_stream_disconnected
                     && self.is_session_configured()
                     && !self.is_plan_streaming_in_tui()

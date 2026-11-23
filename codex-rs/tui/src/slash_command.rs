@@ -47,6 +47,7 @@ pub enum SlashCommand {
     Agents,
     Side,
     Btw,
+    Handoff,
     Copy,
     Export,
     Raw,
@@ -147,6 +148,7 @@ impl SlashCommand {
             SlashCommand::Agents => "open the agent command center",
             SlashCommand::MultiAgents => "switch between this session's subagents",
             SlashCommand::Side | SlashCommand::Btw => "start a side conversation",
+            SlashCommand::Handoff => "prepare a summary for the parent chat draft",
             SlashCommand::Permissions => "choose what Codex is allowed to do",
             SlashCommand::Keymap => "remap TUI shortcuts",
             SlashCommand::Vim => "toggle Vim mode for the composer",
@@ -198,6 +200,7 @@ impl SlashCommand {
                 | SlashCommand::Pets
                 | SlashCommand::Side
                 | SlashCommand::Btw
+                | SlashCommand::Handoff
                 | SlashCommand::Resume
                 | SlashCommand::Rc
         )
@@ -208,6 +211,7 @@ impl SlashCommand {
         matches!(
             self,
             SlashCommand::Copy
+                | SlashCommand::Handoff
                 | SlashCommand::Agents
                 | SlashCommand::Export
                 | SlashCommand::Raw
@@ -262,6 +266,7 @@ impl SlashCommand {
             | SlashCommand::Init
             | SlashCommand::Compact
             | SlashCommand::Recap
+            | SlashCommand::Handoff
             | SlashCommand::Export
             | SlashCommand::Keymap
             | SlashCommand::Tui

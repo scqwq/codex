@@ -132,6 +132,8 @@ impl App {
                     | AppEvent::CommitRealtimeTranscriptHistory
                     | AppEvent::ParkSideCompanion { .. }
                     | AppEvent::SideCreated { .. }
+                    | AppEvent::ReleaseSideHandoffThread(_)
+                    | AppEvent::SideHandoffGenerated { .. }
                     | AppEvent::SideChatRemovalFinished { .. }
                     | AppEvent::SideChatArchived { .. }
                     | AppEvent::SavedChatPrepared { .. } | AppEvent::SavedChatReleased { .. }
@@ -3714,6 +3716,26 @@ impl App {
                 result,
             } => {
                 Box::pin(self.finish_side_creation(tui, app_server, parent, request, result)).await;
+            }
+            AppEvent::StartSideHandoff { thread_id, focus } => {
+                self.start_side_handoff(app_server, thread_id, focus);
+            }
+            AppEvent::RegisterSideHandoffThread { request_id, thread_id, sender, ready } => {
+                if self.pending_side_handoff == Some(request_id) {
+                    self.temporary_structured_requests.insert(
+                        thread_id,
+                        (crate::temporary_structured_request::TemporaryThreadKind::SideHandoff, sender),
+                    );
+                    if ready.send(()).is_err() {
+                        self.temporary_structured_requests.remove(&thread_id);
+                    }
+                }
+            }
+            AppEvent::ReleaseSideHandoffThread(thread_id) => {
+                self.temporary_structured_requests.remove(&thread_id);
+            }
+            AppEvent::SideHandoffGenerated { request, result } => {
+                self.finish_side_handoff(app_server, request, result).await;
             }
             AppEvent::SideChatRemovalFinished { backend_id, target, request, action, result } => {
                 if backend_id == app_server.backend_id()

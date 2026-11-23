@@ -34,9 +34,11 @@ const STRUCTURED_RESPONSE_MAX_BYTES: usize = 8 * 1024;
 pub(crate) enum TemporaryThreadKind {
     Title,
     Recap,
+    SideHandoff,
 }
 
 /// Settings for an isolated structured request using the visible thread's provider.
+#[derive(Clone)]
 pub(crate) struct TemporaryStructuredThreadOptions {
     pub(crate) kind: TemporaryThreadKind,
     pub(crate) model: String,
@@ -72,6 +74,7 @@ pub(crate) async fn start_temporary_thread(
             active_permission_profile.filter(|profile| !profile.starts_with(':')),
             None,
         ),
+        TemporaryThreadKind::SideHandoff => ("system", None, Some(AskForApproval::Never)),
     };
     let mut config = std::collections::HashMap::from([
         ("features.apps".to_string(), false.into()),

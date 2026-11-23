@@ -183,6 +183,7 @@ pub(super) struct SideThreadState {
     pub(super) opening_message: Option<crate::chatwidget::UserMessage>,
     pub(super) close_request: Option<uuid::Uuid>,
     pub(super) storage: SideChatStorage,
+    pub(super) handoff_history: super::side_handoff::HandoffHistory,
 }
 
 impl SideThreadState {
@@ -193,6 +194,7 @@ impl SideThreadState {
             opening_message: None,
             close_request: None,
             storage: SideChatStorage::Temporary,
+            handoff_history: Default::default(),
         }
     }
 }

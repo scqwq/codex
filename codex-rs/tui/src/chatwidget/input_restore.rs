@@ -13,7 +13,43 @@ use crate::bottom_pane::ShellPrefixHandling;
 use super::user_messages::remap_colliding_paste_placeholders;
 use super::*;
 
+fn draft_separator(text: &str) -> &'static str {
+    if text.is_empty() || text.ends_with("\n\n") {
+        ""
+    } else if text.ends_with('\n') {
+        "\n"
+    } else {
+        "\n\n"
+    }
+}
+
+impl ThreadInputState {
+    pub(crate) fn append_to_composer(&mut self, text: &str) -> bool {
+        let composer = self.composer.get_or_insert_with(Default::default);
+        if composer.shell_mode == Some(true) {
+            return false;
+        }
+        composer.text.push_str(draft_separator(&composer.text));
+        composer.text.push_str(text);
+        true
+    }
+}
+
 impl ChatWidget {
+    pub(crate) fn append_to_composer(&mut self, text: &str) -> bool {
+        let draft = self.composer_draft_snapshot();
+        if draft.shell_mode == Some(true) {
+            return false;
+        }
+        self.bottom_pane.set_composer_cursor(draft.text.len());
+        self.insert_str(&format!("{}{text}", draft_separator(&draft.text)));
+        if draft.cursor < draft.text.len() {
+            self.bottom_pane.set_composer_cursor(draft.cursor);
+        }
+        self.request_redraw();
+        true
+    }
+
     pub(crate) fn mention_usage_mut(&mut self) -> &mut MentionUsage {
         self.bottom_pane.mention_usage_mut()
     }

@@ -210,6 +210,87 @@ async fn submit_user_message_as_plain_user_turn_does_not_run_shell_commands() {
 }
 
 #[tokio::test]
+async fn natural_handoff_requests_use_the_slash_handoff_event() {
+    for (input, expected_focus) in [
+        ("请将我们的结论返回至主聊天", ""),
+        ("能把侧聊的要点带回主聊天吗？", ""),
+        (
+            "请把我们刚才的讨论要点总结一下，带回主聊天，重点是构建问题。",
+            "构建问题",
+        ),
+        (
+            "Could you summarize this side chat and send it back to the main conversation?",
+            "",
+        ),
+        (
+            "Please send our conclusions back to the main chat, focusing on Windows builds.",
+            "Windows builds",
+        ),
+        ("/handoff 构建问题", "构建问题"),
+    ] {
+        let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+        let side_thread_id = ThreadId::new();
+        chat.thread_id = Some(side_thread_id);
+        chat.set_side_conversation_active(/*active*/ true);
+        chat.bottom_pane
+            .set_composer_text(input.to_string(), Vec::new(), Vec::new());
+
+        chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+
+        assert_matches!(rx.try_recv(), Ok(AppEvent::FollowTranscript));
+        assert_matches!(
+            rx.try_recv(),
+            Ok(AppEvent::StartSideHandoff { thread_id, focus })
+                if thread_id == side_thread_id && focus == expected_focus
+        );
+        assert!(
+            op_rx.try_recv().is_err(),
+            "unexpected user turn for {input}"
+        );
+        assert!(chat.input_queue.queued_user_messages.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn natural_handoff_preserves_ordinary_composer_messages() {
+    for (side_active, input, with_image) in [
+        (false, "请将我们的结论返回至主聊天", false),
+        (true, "请不要把我们的结论发回主聊天。", false),
+        (true, "如果把我们的结论发回主聊天，会发生什么？", false),
+        (true, "解释一下「请将我们的结论返回至主聊天」", false),
+        (
+            true,
+            "Please do not send our conclusions back to the main chat.",
+            false,
+        ),
+        (true, "请将我们的结论返回至主聊天", true),
+    ] {
+        let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+        chat.thread_id = Some(ThreadId::new());
+        chat.set_side_conversation_active(side_active);
+        chat.bottom_pane
+            .set_composer_text(input.to_string(), Vec::new(), Vec::new());
+        if with_image {
+            chat.bottom_pane
+                .set_remote_image_urls(vec!["https://example.com/image.png".to_string()]);
+        }
+
+        chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+
+        assert!(
+            !std::iter::from_fn(|| rx.try_recv().ok())
+                .any(|event| matches!(event, AppEvent::StartSideHandoff { .. })),
+            "{input}"
+        );
+        assert_matches!(
+            next_submit_op(&mut op_rx),
+            Op::UserTurn { items, .. } if items.iter().any(|item|
+                matches!(item, UserInput::Text { text, .. } if text == input))
+        );
+    }
+}
+
+#[tokio::test]
 async fn side_aliases_without_args_start_empty_side_conversations() {
     for input in ["/side", "/btw"] {
         let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;

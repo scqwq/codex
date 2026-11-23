@@ -523,6 +523,22 @@ pub(crate) enum AppEvent {
         result: Result<Box<crate::app_server_session::SidebarFork>, String>,
     },
 
+    StartSideHandoff {
+        thread_id: ThreadId,
+        focus: String,
+    },
+    RegisterSideHandoffThread {
+        request_id: Uuid,
+        thread_id: ThreadId,
+        sender: tokio::sync::mpsc::UnboundedSender<codex_app_server_protocol::ServerNotification>,
+        ready: tokio::sync::oneshot::Sender<()>,
+    },
+    ReleaseSideHandoffThread(ThreadId),
+    SideHandoffGenerated {
+        request: crate::app::side_handoff::HandoffRequest,
+        result: Result<Option<String>, String>,
+    },
+
     SideChatRemovalFinished {
         backend_id: crate::backend_id::BackendId,
         target: ThreadId,
