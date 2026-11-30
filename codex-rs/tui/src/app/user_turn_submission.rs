@@ -59,6 +59,28 @@ pub(super) async fn try_submit_user_turn(
         CloudSubmissionIntent::UseKnownTurn
     };
     let original_active = app.active_turn_id_for_thread(thread_id).await;
+    let is_side_handoff = is_user_prompt
+        && items.iter().any(|item| {
+            matches!(item, codex_app_server_protocol::UserInput::Text { text, .. }
+                if super::side_handoff::contains_side_handoff(text))
+        });
+    if is_side_handoff && original_active.is_some() {
+        if app.chat_widget.thread_id() == Some(thread_id)
+            && app.chat_widget.requeue_side_handoff(client_user_message_id)
+        {
+            return Ok(true);
+        }
+        return Err(color_eyre::eyre::eyre!(
+            "The parent conversation became busy before the handoff could be sent."
+        ));
+    }
+    if is_side_handoff {
+        app.track_side_handoff_submission(
+            app_server.backend_id(),
+            thread_id,
+            client_user_message_id,
+        );
+    }
     let mut active = original_active.clone();
     let preflight = |model: &str| {
         let enabled = app.chat_widget.daybreak_enabled
@@ -82,6 +104,16 @@ pub(super) async fn try_submit_user_turn(
             start_settings,
         )
         .await;
+    if is_side_handoff
+        && matches!(
+            &result,
+            Err(UserMessageSubmissionFailure::Preflight(_)
+                | UserMessageSubmissionFailure::Rejected(_))
+                | Ok((UserMessageAdmission::Queued(_), _))
+        )
+    {
+        app.forget_side_handoff_submission(client_user_message_id);
+    }
     if active != original_active
         && let Some(channel) = app.thread_event_channels.get(&thread_id)
     {

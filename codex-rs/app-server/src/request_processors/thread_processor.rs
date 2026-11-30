@@ -4502,6 +4502,16 @@ impl ThreadRequestProcessor {
             }
         }
         let response_history = thread_history.clone();
+        let mut options = StartThreadOptions::new(config);
+        if app_server_client_name.as_deref() == Some("codex-tui")
+            && matches!(
+                thread_history.get_resumed_session_sources(),
+                Some((_, Some(codex_protocol::protocol::ThreadSource::Feature(source))))
+                    if source == crate::side_chat_handoff::ATTACHED_SIDE_CHAT_SOURCE
+            )
+        {
+            crate::side_chat_handoff::configure(&mut options, &thread_history);
+        }
 
         match self
             .thread_manager
@@ -4514,7 +4524,7 @@ impl ThreadRequestProcessor {
                     ThreadResumeTarget::DaemonRecovery(_) => None,
                 },
                 client_mcp_extensions,
-                ..StartThreadOptions::new(config)
+                ..options
             })
             .await
         {
@@ -5812,6 +5822,13 @@ impl ThreadRequestProcessor {
 
         let fallback_model_provider = options.config.model_provider_id.clone();
         let parent_trace = self.request_trace_context(&request_id).await;
+        let side_chat_handoff = app_server_client_name.as_deref() == Some("codex-tui")
+            && matches!(
+                &thread_source,
+                Some(codex_app_server_protocol::ThreadSource::Feature(source))
+                    if (attach_to_source && source == crate::side_chat_handoff::ATTACHED_SIDE_CHAT_SOURCE)
+                        || (ephemeral && source == crate::side_chat_handoff::TEMPORARY_SIDE_CHAT_SOURCE)
+            );
         let thread_source = thread_source.map(Into::into);
 
         let mut history_items = if prepared_fork.is_some() {
@@ -5890,13 +5907,24 @@ impl ThreadRequestProcessor {
             .await?
         };
 
-        let fork_options = StartThreadOptions {
+        let mut fork_options = StartThreadOptions {
             attached_thread: attach_to_source,
             thread_source,
             parent_trace,
             reserved_thread_id,
             ..options
         };
+        if side_chat_handoff {
+            crate::side_chat_handoff::configure(
+                &mut fork_options,
+                &InitialHistory::Resumed(ResumedHistory {
+                    history_revision: None,
+                    conversation_id: source_thread_id,
+                    history: Arc::clone(&history_items),
+                    rollout_path: None,
+                }),
+            );
+        }
         let new_thread = if let Some(prepared_fork) = prepared_fork {
             self.thread_manager
                 .fork_prepared_thread(

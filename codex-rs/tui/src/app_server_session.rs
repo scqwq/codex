@@ -216,7 +216,7 @@ enum ForkPresentation {
     SideConversation(SideChatStorage),
 }
 
-pub(crate) const ATTACHED_SIDE_CHAT_SOURCE: &str = "tui_side_chat";
+pub(crate) use codex_app_server_client::side_chat_handoff::ATTACHED_SIDE_CHAT_SOURCE;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SideChatStorage {
@@ -1578,6 +1578,12 @@ impl AppServerSession {
         if params.attach_to_source {
             params.thread_source =
                 Some(ThreadSource::Feature(ATTACHED_SIDE_CHAT_SOURCE.to_string()));
+        } else if presentation == ForkPresentation::SideConversation(SideChatStorage::Temporary)
+            && self.thread_params_mode().settings_owner() == ThreadSettingsOwner::Client
+        {
+            params.thread_source = Some(ThreadSource::Feature(
+                codex_app_server_client::side_chat_handoff::TEMPORARY_SIDE_CHAT_SOURCE.into(),
+            ));
         }
         params.model_provider = match config_source {
             ForkConfigSource::Local => self

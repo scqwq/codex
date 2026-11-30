@@ -146,6 +146,7 @@ mod plugin_config_reload;
 mod request_processors;
 mod request_serialization;
 mod server_request_error;
+pub mod side_chat_handoff;
 mod skills_watcher;
 mod startup_warnings;
 mod thread_sample;

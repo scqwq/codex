@@ -134,6 +134,7 @@ impl App {
                     | AppEvent::SideCreated { .. }
                     | AppEvent::ReleaseSideHandoffThread(_)
                     | AppEvent::SideHandoffGenerated { .. }
+                    | AppEvent::ApplySideHandoffPreview { .. }
                     | AppEvent::SideChatRemovalFinished { .. }
                     | AppEvent::SideChatArchived { .. }
                     | AppEvent::SavedChatPrepared { .. } | AppEvent::SavedChatReleased { .. }
@@ -3720,8 +3721,19 @@ impl App {
             AppEvent::StartSideHandoff { thread_id, focus } => {
                 self.start_side_handoff(app_server, thread_id, focus);
             }
+            AppEvent::PrepareExpiredSideHandoff(offer) => {
+                self.start_expired_side_handoff(app_server, offer);
+            }
+            AppEvent::CloseSideWithoutHandoff { source, parent } => {
+                if self.current_displayed_thread_id() == Some(source)
+                    && self.side_thread_to_discard_after_switch(parent) == Some(source)
+                {
+                    self.select_agent_thread_and_discard_side(tui, app_server, parent)
+                        .await?;
+                }
+            }
             AppEvent::RegisterSideHandoffThread { request_id, thread_id, sender, ready } => {
-                if self.pending_side_handoff == Some(request_id) {
+                if self.side_handoff.preparing.is_some_and(|request| request.id == request_id) {
                     self.temporary_structured_requests.insert(
                         thread_id,
                         (crate::temporary_structured_request::TemporaryThreadKind::SideHandoff, sender),
@@ -3735,7 +3747,10 @@ impl App {
                 self.temporary_structured_requests.remove(&thread_id);
             }
             AppEvent::SideHandoffGenerated { request, result } => {
-                self.finish_side_handoff(app_server, request, result).await;
+                self.finish_side_handoff(app_server, request, result);
+            }
+            AppEvent::ApplySideHandoffPreview { request, text } => {
+                self.apply_side_handoff_preview(app_server, request, text).await;
             }
             AppEvent::SideChatRemovalFinished { backend_id, target, request, action, result } => {
                 if backend_id == app_server.backend_id()

@@ -426,6 +426,7 @@ impl App {
         };
         self.chat_widget
             .set_composer_restricted_input_mode(input_mode);
+        self.show_side_handoff_updates();
         self.flush_native_history(tui);
         if tui.is_owned_screen() {
             self.transcript_reflow.note_width(size.width);

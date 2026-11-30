@@ -14,15 +14,15 @@ static HANDOFF_REQUEST_ZH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"\A(?:请你?[ \t]*)?(?:(?:你?(?:能否|能不能|能|可以|可不可以)|麻烦你?|帮我)[ \t]*)?",
         r"(?:(?:把|将)[ \t]*)?(?:(?:总结|整理|汇总)(?:一下)?[ \t]*)?",
-        r"(?:(?:我们(?:刚才)?的?|本次|这次|刚才|这段|这份|这些|上述)[ \t]*)?",
-        r"(?:(?:侧边聊天|侧边对话|侧聊|讨论|对话|聊天)的?[ \t]*)?",
+        r"(?:(?:我们(?:刚才)?|本次|这次|刚才|这段|这份|这些|上述)的?[ \t]*)?",
+        r"(?:(?:侧边聊天|侧边对话|侧聊|讨论|对话|聊天)(?:里(?:得到|得出|讨论)(?:的)?|的)?[ \t]*)?",
         r"(?:结论|结果|发现|摘要|总结|要点|内容|侧边聊天|侧聊|讨论)",
         r"[ \t]*(?:(?:总结|整理|汇总)(?:一下|后)?[ \t]*)?",
         r"[，, \t]*(?:(?:并且?|然后|再)[ \t]*)?",
-        r"(?:发回|传回|带回|返回|回传|转回|转发|同步|反馈|汇总|发送|发|传|交|转达|回填)",
+        r"(?:发回|传回|带回|返回|回传|转回|转发|同步|反馈|汇总|发送|发|传|交|转达|回填|合并|并入|加入|放回|放入)",
         r"[ \t]*(?:(?:到|至|给)[ \t]*)?(?:主聊天|主对话|主聊|主线程|主会话|父会话|父聊天|父对话)",
         r"(?:[ \t]*里)?(?:[ \t]*(?:吗|吧))?",
-        r"(?:[，,][ \t]*(?:重点是|重点关注)[ \t]*(?P<focus>[^\r\n]+))?\z",
+        r"(?:[，,][ \t]*(?:重点是|重点关注)[ \t]*(?P<focus>[^\r\n]+)|[，, \t]*(?:谢谢|辛苦了))?\z",
     ))
     .expect("valid Chinese side handoff request pattern")
 });
@@ -31,7 +31,7 @@ static HANDOFF_REQUEST_EN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)\A(?:please[ \t]+)?(?:(?:could|can|would)[ \t]+you[ \t]+(?:please[ \t]+)?)?",
         r"(?:",
-        r"(?:send|bring|take|copy|relay|transfer|forward|hand[ \t]+off)[ \t]+",
+        r"(?:send|bring|take|copy|relay|transfer|forward|merge|add|hand[ \t]+off)[ \t]+",
         r"(?:(?:our|the|this|these|those)[ \t]+)?(?:side[ \t]+(?:chat|conversation)[ \t]+)?",
         r"(?:conclusions?|findings?|results?|summary|takeaways?|notes?)",
         r"|",
@@ -39,7 +39,7 @@ static HANDOFF_REQUEST_EN: LazyLock<Regex> = LazyLock::new(|| {
         r"(?:conclusions?|findings?|results?|notes?|discussion|side[ \t]+(?:chat|conversation))",
         r"(?:[ \t]+and[ \t]+(?:send|bring|relay)[ \t]+(?:it|them))?",
         r")",
-        r"[ \t]+(?:back[ \t]+)?(?:to|for)[ \t]+(?:the[ \t]+)?",
+        r"[ \t]+(?:back[ \t]+)?(?:to|for|into)[ \t]+(?:the[ \t]+)?",
         r"(?:main|parent)[ \t]+(?:chat|conversation|thread|session)",
         r"(?:,[ \t]*focus(?:ing)?[ \t]+on[ \t]+(?P<focus>[^\r\n]+))?\z",
     ))

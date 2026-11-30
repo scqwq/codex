@@ -527,6 +527,11 @@ pub(crate) enum AppEvent {
         thread_id: ThreadId,
         focus: String,
     },
+    PrepareExpiredSideHandoff(crate::app::side_handoff::ExpiredSideHandoff),
+    CloseSideWithoutHandoff {
+        source: ThreadId,
+        parent: ThreadId,
+    },
     RegisterSideHandoffThread {
         request_id: Uuid,
         thread_id: ThreadId,
@@ -536,7 +541,11 @@ pub(crate) enum AppEvent {
     ReleaseSideHandoffThread(ThreadId),
     SideHandoffGenerated {
         request: crate::app::side_handoff::HandoffRequest,
-        result: Result<Option<String>, String>,
+        result: Result<Option<Vec<crate::app::side_handoff::HandoffSection>>, String>,
+    },
+    ApplySideHandoffPreview {
+        request: crate::app::side_handoff::HandoffRequest,
+        text: String,
     },
 
     SideChatRemovalFinished {

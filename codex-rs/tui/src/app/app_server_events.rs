@@ -331,6 +331,32 @@ impl App {
                 _ => {}
             }
         }
+        if let ServerNotificationThreadTarget::Thread(thread_id) = target {
+            match &notification {
+                ServerNotification::ThreadClosed(_)
+                    if app_server_client.thread_params_mode().settings_owner()
+                        == crate::app_server_session::ThreadSettingsOwner::Client
+                        && self.pending_shutdown_exit_thread_id != Some(thread_id)
+                        && !self.abandoned_side_threads.contains(&thread_id) =>
+                {
+                    self.remember_expired_side_handoff(thread_id, app_server_client.backend_id());
+                }
+                ServerNotification::ItemCompleted(completed) => {
+                    if let ThreadItemPayload::UserMessage {
+                        client_id: Some(client_id),
+                        ..
+                    } = &completed.item.payload
+                    {
+                        self.confirm_side_handoff_delivery(
+                            app_server_client.backend_id(),
+                            thread_id,
+                            client_id,
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
         self.handle_agent_picker_visibility_notification(app_server_client, &notification);
 
         if let ServerNotification::ThreadStarted(started) = &notification
@@ -709,6 +735,19 @@ impl App {
             return;
         }
         if let ServerRequest::DynamicToolCall { request_id, params } = &request {
+            use codex_app_server_client::side_chat_handoff;
+            if params.namespace.as_deref() == Some(side_chat_handoff::NAMESPACE)
+                && params.tool == side_chat_handoff::TOOL_NAME
+            {
+                let response =
+                    self.prepare_side_handoff_from_tool(app_server_client, thread_id, params);
+                self.app_event_tx.send(AppEvent::DynamicToolCallCompleted {
+                    request_id: request_id.clone(),
+                    response,
+                    reply: Some(buffered_request.reply),
+                });
+                return;
+            }
             let tui_tool = params.namespace.as_deref() == Some(crate::dynamic_tools::NAMESPACE);
             // Another client may own this request on a shared server.
             if self.dynamic_tool_tasks.contains_key(request_id)

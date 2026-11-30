@@ -2288,19 +2288,32 @@ impl App {
             && let Some((closed_thread_id, primary_thread_id)) =
                 self.active_non_primary_shutdown_target(notification.as_ref())
         {
+            let side_parent = self
+                .side_threads
+                .get(&closed_thread_id)
+                .map(|side| side.parent_thread_id);
+            let return_thread = side_parent.unwrap_or(primary_thread_id);
             self.mark_agent_picker_thread_closed(closed_thread_id);
             if self.side_threads.contains_key(&closed_thread_id) {
                 self.discard_closed_side_thread(closed_thread_id).await;
             }
-            self.select_agent_thread(tui, app_server, primary_thread_id)
+            self.select_agent_thread(tui, app_server, return_thread)
                 .await?;
-            if self.active_thread_id == Some(primary_thread_id) {
-                self.chat_widget.add_info_message(
-                    format!(
-                        "Agent thread {closed_thread_id} closed. Switched back to main thread."
-                    ),
-                    /*hint*/ None,
-                );
+            if self.active_thread_id != Some(return_thread) && return_thread != primary_thread_id {
+                self.select_agent_thread(tui, app_server, primary_thread_id)
+                    .await?;
+            }
+            if self.active_thread_id == Some(return_thread)
+                || self.active_thread_id == Some(primary_thread_id)
+            {
+                let message = if side_parent == self.active_thread_id {
+                    "Side chat closed. Returned to the parent conversation.".to_string()
+                } else if side_parent.is_some() {
+                    "Side chat closed. Returned to the main conversation.".to_string()
+                } else {
+                    format!("Agent thread {closed_thread_id} closed. Switched back to main thread.")
+                };
+                self.chat_widget.add_info_message(message, /*hint*/ None);
             } else {
                 self.clear_active_thread().await;
                 self.chat_widget.add_error_message(format!(

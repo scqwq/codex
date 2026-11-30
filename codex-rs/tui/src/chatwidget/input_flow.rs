@@ -63,6 +63,15 @@ impl ChatWidget {
                 if self.try_submit_natural_side_handoff(&user_message) {
                     return;
                 }
+                // A confirmed handoff belongs in the next turn if the parent is busy.
+                if self.is_user_turn_pending_or_running()
+                    && crate::app::side_handoff::contains_side_handoff(&user_message.text)
+                {
+                    if self.queue_user_message(user_message) {
+                        self.show_side_handoff_queued();
+                    }
+                    return;
+                }
                 let should_submit_now = !self.thread_stream_disconnected
                     && self.is_session_configured()
                     && !self.is_plan_streaming_in_tui()
@@ -154,6 +163,13 @@ impl ChatWidget {
             Vec::new(),
             UserMessageSource::Prompt,
         )
+    }
+
+    pub(crate) fn show_side_handoff_queued(&mut self) {
+        self.add_info_message(
+            "Side chat handoff queued for the next turn.".into(),
+            /*hint*/ None,
+        );
     }
 
     pub(crate) fn set_queue_submissions_until_session_configured(&mut self, queue: bool) {

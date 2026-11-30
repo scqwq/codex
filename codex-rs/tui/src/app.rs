@@ -686,7 +686,7 @@ pub(crate) struct App {
             mpsc::UnboundedSender<ServerNotification>,
         ),
     >,
-    pending_side_handoff: Option<uuid::Uuid>,
+    side_handoff: side_handoff::SideHandoffState,
     /// Track title generation across thread switches and deduplicate automatic requests.
     /// Each pending Cloud title holds a receiver until its name has been saved.
     cloud_title_shutdown: tokio::sync::watch::Sender<()>,

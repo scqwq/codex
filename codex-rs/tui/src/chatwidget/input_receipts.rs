@@ -5,6 +5,22 @@ use super::*;
 use crate::app_server_session::user_message_submission::UserMessageAdmission;
 
 impl ChatWidget {
+    pub(crate) fn requeue_side_handoff(&mut self, client_id: &str) -> bool {
+        let Some((message, history_record, _)) = self.take_submitted_message(client_id) else {
+            return false;
+        };
+        self.input_queue
+            .queued_user_messages
+            .push_front(message.into());
+        self.input_queue
+            .queued_user_message_history_records
+            .push_front(history_record);
+        self.refresh_pending_input_preview();
+        self.update_task_running_state();
+        self.show_side_handoff_queued();
+        true
+    }
+
     pub(crate) fn user_message_admitted(
         &mut self,
         receipt: UserMessageAdmission,

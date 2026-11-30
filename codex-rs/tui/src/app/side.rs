@@ -462,8 +462,15 @@ impl App {
                 }
                 return true;
             }
+            let parent = side.parent_thread_id;
+            if app_server.thread_params_mode().settings_owner()
+                == crate::app_server_session::ThreadSettingsOwner::Client
+                && self.confirm_temporary_side_close(target)
+            {
+                return true;
+            }
             if self
-                .select_agent_thread_and_discard_side(tui, app_server, side.parent_thread_id)
+                .select_agent_thread_and_discard_side(tui, app_server, parent)
                 .await
                 .is_err()
             {

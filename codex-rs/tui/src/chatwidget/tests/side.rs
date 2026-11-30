@@ -214,6 +214,11 @@ async fn natural_handoff_requests_use_the_slash_handoff_event() {
     for (input, expected_focus) in [
         ("请将我们的结论返回至主聊天", ""),
         ("能把侧聊的要点带回主聊天吗？", ""),
+        ("把这段侧聊的结论合并到主聊天", ""),
+        ("请把刚才的结论同步给主聊", ""),
+        ("请将我们的结论返回至主聊天，谢谢", ""),
+        ("把侧聊里得到的结论发回主聊天", ""),
+        ("Merge the side chat findings into the main chat.", ""),
         (
             "请把我们刚才的讨论要点总结一下，带回主聊天，重点是构建问题。",
             "构建问题",
@@ -288,6 +293,31 @@ async fn natural_handoff_preserves_ordinary_composer_messages() {
                 matches!(item, UserInput::Text { text, .. } if text == input))
         );
     }
+}
+
+#[tokio::test]
+async fn side_handoff_waits_for_the_parent_turn_to_finish() {
+    let (mut chat, _, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.thread_id = Some(ThreadId::new());
+    chat.on_task_started();
+    let input = "Parent draft\n\n**Side chat handoff**\n\n**Conclusion**\nA finding.";
+    chat.bottom_pane
+        .set_composer_text(input.to_string(), Vec::new(), Vec::new());
+
+    chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+
+    assert!(op_rx.try_recv().is_err());
+    assert_eq!(chat.queued_user_message_texts(), vec![input.to_owned()]);
+
+    chat.on_task_complete(
+        /*last_agent_message*/ None, /*completion*/ None, /*from_replay*/ false,
+    );
+    assert_matches!(
+        next_submit_op(&mut op_rx),
+        Op::UserTurn { items, .. } if items.iter().any(|item|
+            matches!(item, UserInput::Text { text, .. } if text == input))
+    );
+    assert!(chat.queued_user_message_texts().is_empty());
 }
 
 #[tokio::test]
