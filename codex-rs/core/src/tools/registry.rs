@@ -367,7 +367,12 @@ impl AnyToolResult {
 
 struct PostToolUseFeedbackOutput {
     original: Box<dyn ToolOutput>,
-    model_visible: FunctionToolOutput,
+    model_visible: PostToolUseModelOutput,
+}
+
+enum PostToolUseModelOutput {
+    Feedback(String),
+    Replacement(String),
 }
 
 impl ToolOutput for PostToolUseFeedbackOutput {
@@ -388,11 +393,21 @@ impl ToolOutput for PostToolUseFeedbackOutput {
     }
 
     fn to_response_item(&self, call_id: &str, payload: &ToolPayload) -> ResponseInputItem {
-        self.model_visible.to_response_item(call_id, payload)
+        let (text, success) = match &self.model_visible {
+            PostToolUseModelOutput::Feedback(text) => (text, None),
+            PostToolUseModelOutput::Replacement(text) => (text, Some(true)),
+        };
+        FunctionToolOutput::from_text(text.clone(), success).to_response_item(call_id, payload)
     }
 
     fn code_mode_result(&self, payload: &ToolPayload) -> Value {
-        self.original.code_mode_result(payload)
+        let mut result = self.original.code_mode_result(payload);
+        if let (PostToolUseModelOutput::Replacement(text), Some(output)) =
+            (&self.model_visible, result.get_mut("output"))
+        {
+            *output = Value::String(text.clone());
+        }
+        result
     }
 
     fn tool_result_metadata(&self) -> ToolResultMetadata {
@@ -1143,13 +1158,19 @@ impl ToolRegistry {
                         dispatch_trace.record_failed(&err);
                         return Err(err);
                     }
-                    if let Some(feedback_message) = outcome.feedback_message {
+                    let model_visible = if let Some(feedback_message) = outcome.feedback_message {
+                        Some(PostToolUseModelOutput::Feedback(feedback_message))
+                    } else if result.result.allows_post_tool_use_output_replacement() {
+                        outcome
+                            .updated_tool_output
+                            .map(PostToolUseModelOutput::Replacement)
+                    } else {
+                        None
+                    };
+                    if let Some(model_visible) = model_visible {
                         result.result = Box::new(PostToolUseFeedbackOutput {
                             original: result.result,
-                            model_visible: FunctionToolOutput::from_text(
-                                feedback_message,
-                                /*success*/ None,
-                            ),
+                            model_visible,
                         });
                     }
                 }

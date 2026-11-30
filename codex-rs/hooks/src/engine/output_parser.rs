@@ -41,6 +41,7 @@ pub(crate) struct PostToolUseOutput {
     pub reason: Option<String>,
     pub invalid_block_reason: Option<String>,
     pub additional_context: Option<String>,
+    pub updated_tool_output: Option<String>,
     pub invalid_reason: Option<String>,
 }
 
@@ -224,9 +225,10 @@ pub(crate) fn parse_post_tool_use(stdout: &str) -> Option<PostToolUseOutput> {
     } else {
         None
     };
-    let additional_context = wire
+    let (additional_context, updated_tool_output) = wire
         .hook_specific_output
-        .and_then(|output| output.additional_context);
+        .map(|output| (output.additional_context, output.updated_tool_output))
+        .unwrap_or_default();
 
     Some(PostToolUseOutput {
         universal,
@@ -234,6 +236,7 @@ pub(crate) fn parse_post_tool_use(stdout: &str) -> Option<PostToolUseOutput> {
         reason: wire.reason,
         invalid_block_reason,
         additional_context,
+        updated_tool_output,
         invalid_reason,
     })
 }

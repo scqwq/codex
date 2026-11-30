@@ -21,6 +21,10 @@
         },
         "updatedMCPToolOutput": {
           "default": null
+        },
+        "updatedToolOutput": {
+          "default": null,
+          "type": "string"
         }
       },
       "required": [

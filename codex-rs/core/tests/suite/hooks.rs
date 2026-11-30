@@ -778,6 +778,13 @@ if mode == "context":
             "additionalContext": reason
         }}
     }}))
+elif mode == "replace_output":
+    print(json.dumps({{
+        "hookSpecificOutput": {{
+            "hookEventName": "PostToolUse",
+            "updatedToolOutput": reason
+        }}
+    }}))
 elif mode == "decision_block":
     print(json.dumps({{
         "decision": "block",
@@ -5678,6 +5685,159 @@ async fn post_tool_use_records_additional_context_for_exec_command() -> Result<(
             .is_some_and(|turn_id| !turn_id.is_empty())
     );
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn post_tool_use_replaces_successful_shell_output_only() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+
+    for (command, success) in [
+        ("echo original-shell-output", true),
+        ("echo original-shell-output; exit 17", false),
+    ] {
+        let server = start_mock_server().await;
+        let call_id = "posttooluse-shell-replacement";
+        let args = serde_json::json!({ "cmd": command });
+        let responses = mount_sse_sequence(
+            &server,
+            vec![
+                sse(vec![
+                    ev_response_created("resp-1"),
+                    core_test_support::responses::ev_function_call(
+                        call_id,
+                        "exec_command",
+                        &serde_json::to_string(&args)?,
+                    ),
+                    ev_completed("resp-1"),
+                ]),
+                sse(vec![
+                    ev_response_created("resp-2"),
+                    ev_assistant_message("msg-1", "tool output processed"),
+                    ev_completed("resp-2"),
+                ]),
+            ],
+        )
+        .await;
+
+        let summary = "Short summary. Full output is in the hook log.";
+        let test = test_codex()
+            .with_pre_build_hook(|home| {
+                write_post_tool_use_hook(home, Some("^Bash$"), "replace_output", summary)
+                    .expect("write post tool use hook test fixture");
+            })
+            .with_config(trust_discovered_hooks)
+            .build(&server)
+            .await?;
+
+        test.submit_turn("run the shell command").await?;
+
+        let requests = responses.requests();
+        assert_eq!(requests.len(), 2);
+        let output_item = requests[1].function_call_output(call_id);
+        let model_output = output_item
+            .get("output")
+            .and_then(Value::as_str)
+            .expect("shell command output string");
+        if success {
+            assert_eq!(model_output, summary);
+            let hook_inputs = read_post_tool_use_hook_inputs(test.codex_home_path())?;
+            assert_eq!(hook_inputs.len(), 1);
+            assert_eq!(
+                hook_inputs[0]["tool_response"]
+                    .as_str()
+                    .expect("original shell output string")
+                    .trim(),
+                "original-shell-output"
+            );
+        } else {
+            assert!(model_output.contains("original-shell-output"));
+            assert!(model_output.contains("Process exited with code 17"));
+            assert!(!model_output.contains(summary));
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn post_tool_use_replaces_successful_code_mode_shell_output_only() -> Result<()> {
+    skip_if_no_network!(Ok(()));
+
+    let server = start_mock_server().await;
+    let call_id = "posttooluse-code-mode-shell-replacement";
+    let code = r#"
+const success = await tools.exec_command({ cmd: "echo original-code-mode-success" });
+const failure = await tools.exec_command({ cmd: "echo original-code-mode-failure; exit 17" });
+text(JSON.stringify({
+    success: [success.exit_code, success.output],
+    failure: [failure.exit_code, failure.output],
+}));
+"#;
+    let responses = mount_sse_sequence(
+        &server,
+        vec![
+            sse(vec![
+                ev_response_created("resp-1"),
+                ev_custom_tool_call(call_id, "exec", code),
+                ev_completed("resp-1"),
+            ]),
+            sse(vec![
+                ev_response_created("resp-2"),
+                ev_assistant_message("msg-1", "tool output processed"),
+                ev_completed("resp-2"),
+            ]),
+        ],
+    )
+    .await;
+
+    let summary = "Short Code Mode shell summary.";
+    let test = test_codex()
+        .with_model("test-gpt-5.1-codex")
+        .with_pre_build_hook(|home| {
+            write_post_tool_use_hook(home, Some("^Bash$"), "replace_output", summary)
+                .expect("write post tool use hook test fixture");
+        })
+        .with_config(|config| {
+            let _ = config.features.enable(Feature::CodeMode);
+            trust_discovered_hooks(config);
+        })
+        .build(&server)
+        .await?;
+
+    test.submit_turn_with_permission_profile(
+        "run successful and failing shell commands from Code Mode",
+        PermissionProfile::Disabled,
+    )
+    .await?;
+
+    let requests = responses.requests();
+    assert_eq!(requests.len(), 2);
+    let output_item = requests[1].custom_tool_call_output(call_id);
+    let model_output = code_mode_custom_tool_output_text(&output_item);
+    assert!(
+        model_output.contains(&format!(r#""success":[0,"{summary}"]"#)),
+        "unexpected Code Mode result: {model_output}"
+    );
+    assert!(!model_output.contains("original-code-mode-success"));
+    assert!(model_output.contains(r#""failure":[17,"#));
+    assert!(model_output.contains("original-code-mode-failure"));
+
+    let hook_inputs = read_post_tool_use_hook_inputs(test.codex_home_path())?;
+    assert_eq!(hook_inputs.len(), 2);
+    assert_eq!(
+        hook_inputs[0]["tool_response"]
+            .as_str()
+            .expect("original shell output string")
+            .trim(),
+        "original-code-mode-success"
+    );
+    assert_eq!(
+        hook_inputs[1]["tool_response"]
+            .as_str()
+            .expect("original shell diagnostics string")
+            .trim(),
+        "original-code-mode-failure"
+    );
     Ok(())
 }
 

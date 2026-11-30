@@ -237,6 +237,8 @@ pub(crate) struct PostToolUseHookSpecificOutputWire {
     #[serde(default)]
     #[serde(rename = "updatedMCPToolOutput")]
     pub updated_mcp_tool_output: Option<Value>,
+    #[serde(default)]
+    pub updated_tool_output: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

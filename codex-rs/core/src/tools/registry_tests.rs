@@ -632,10 +632,7 @@ fn post_tool_use_feedback_output_preserves_fallback_token_limit_override(
                 original_image_detail_supported: false,
                 truncation_policy,
             }),
-            model_visible: crate::tools::context::FunctionToolOutput::from_text(
-                "hook feedback".to_string(),
-                /*success*/ None,
-            ),
+            model_visible: PostToolUseModelOutput::Feedback("hook feedback".to_string()),
         }),
         post_tool_use_payload: None,
     };
@@ -706,10 +703,7 @@ fn post_tool_use_feedback_output_keeps_code_mode_result_typed() {
             original: Box::new(codex_tools::JsonToolOutput::new(
                 serde_json::json!({ "typed": true }),
             )),
-            model_visible: crate::tools::context::FunctionToolOutput::from_text(
-                "hook feedback".to_string(),
-                /*success*/ None,
-            ),
+            model_visible: PostToolUseModelOutput::Feedback("hook feedback".to_string()),
         }),
         post_tool_use_payload: None,
     };
@@ -736,10 +730,7 @@ fn post_tool_use_feedback_output_keeps_code_mode_result_typed() {
             original: Box::new(codex_tools::JsonToolOutput::new(
                 serde_json::json!({ "typed": true }),
             )),
-            model_visible: crate::tools::context::FunctionToolOutput::from_text(
-                "hook feedback".to_string(),
-                /*success*/ None,
-            ),
+            model_visible: PostToolUseModelOutput::Feedback("hook feedback".to_string()),
         }),
         post_tool_use_payload: None,
     };
@@ -775,10 +766,7 @@ fn post_tool_use_feedback_output_preserves_mcp_result_metadata(tool_error: bool)
             original_image_detail_supported: false,
             truncation_policy: codex_utils_output_truncation::TruncationPolicy::Bytes(64),
         }),
-        model_visible: FunctionToolOutput::from_text(
-            "unrelated hook feedback".to_string(),
-            /*success*/ None,
-        ),
+        model_visible: PostToolUseModelOutput::Feedback("unrelated hook feedback".to_string()),
     };
     let payload = ToolPayload::Function {
         arguments: "{}".to_string(),

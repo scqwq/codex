@@ -76,6 +76,12 @@ pub trait ToolOutput: Send {
         None
     }
 
+    /// Whether a synchronous post-use hook may replace this tool's model-visible text.
+    /// For Code Mode results, the replacement is applied to the `output` field.
+    fn allows_post_tool_use_output_replacement(&self) -> bool {
+        false
+    }
+
     fn code_mode_result(&self, payload: &ToolPayload) -> JsonValue {
         response_input_to_code_mode_result(self.to_response_item("", payload))
     }
@@ -136,6 +142,10 @@ where
 
     fn post_tool_use_response(&self, call_id: &str, payload: &ToolPayload) -> Option<JsonValue> {
         (**self).post_tool_use_response(call_id, payload)
+    }
+
+    fn allows_post_tool_use_output_replacement(&self) -> bool {
+        (**self).allows_post_tool_use_output_replacement()
     }
 
     fn code_mode_result(&self, payload: &ToolPayload) -> JsonValue {

@@ -46,6 +46,7 @@ pub struct PostToolUseOutcome {
     pub should_block: bool,
     pub additional_contexts: Vec<crate::HookContext>,
     pub feedback_message: Option<String>,
+    pub updated_tool_output: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -53,6 +54,7 @@ struct PostToolUseHandlerData {
     should_block: bool,
     additional_contexts_for_model: Vec<AdditionalContext>,
     feedback_messages_for_model: Vec<String>,
+    updated_tool_output: Option<String>,
 }
 
 pub(crate) fn preview(
@@ -88,6 +90,7 @@ pub(crate) async fn run(
             should_block: false,
             additional_contexts: Vec::new(),
             feedback_message: None,
+            updated_tool_output: None,
         };
     }
 
@@ -131,6 +134,16 @@ pub(crate) async fn run(
             .flat_map(|result| result.data.feedback_messages_for_model.clone())
             .collect(),
     );
+    let updated_tool_output = if should_block || feedback_message.is_some() {
+        None
+    } else {
+        // Match PreToolUse precedence when multiple synchronous hooks rewrite a result.
+        results
+            .iter()
+            .filter(|result| result.data.updated_tool_output.is_some())
+            .max_by_key(|result| result.completion_order)
+            .and_then(|result| result.data.updated_tool_output.clone())
+    };
 
     PostToolUseOutcome {
         hook_events: results
@@ -142,6 +155,7 @@ pub(crate) async fn run(
         should_block,
         additional_contexts,
         feedback_message,
+        updated_tool_output,
     }
 }
 
@@ -180,6 +194,7 @@ fn parse_completed(
     let mut should_block = false;
     let mut additional_contexts_for_model = Vec::new();
     let mut feedback_messages_for_model = Vec::new();
+    let mut updated_tool_output = None;
 
     match run_result.error.as_deref() {
         Some(error) => {
@@ -251,6 +266,8 @@ fn parse_completed(
                                 });
                                 feedback_messages_for_model.push(reason);
                             }
+                        } else {
+                            updated_tool_output = parsed.updated_tool_output;
                         }
                     }
                 } else if output_parser::looks_like_json(&run_result.stdout) {
@@ -311,6 +328,7 @@ fn parse_completed(
             should_block,
             additional_contexts_for_model,
             feedback_messages_for_model,
+            updated_tool_output,
         },
         completion_order: 0,
     }
@@ -323,6 +341,7 @@ fn serialization_failure_outcome(hook_events: Vec<HookCompletedEvent>) -> PostTo
         should_block: feedback_message.is_some(),
         additional_contexts: Vec::new(),
         feedback_message,
+        updated_tool_output: None,
     }
 }
 
@@ -392,6 +411,7 @@ mod tests {
                 should_block: true,
                 additional_contexts_for_model: Vec::new(),
                 feedback_messages_for_model: vec!["bash output looked sketchy".to_string()],
+                updated_tool_output: None,
             }
         );
         assert_eq!(parsed.completed.run.status, HookRunStatus::Blocked);
@@ -422,6 +442,7 @@ mod tests {
                     limit: AdditionalContextLimit::from_config(Some(17)),
                 }],
                 feedback_messages_for_model: Vec::new(),
+                updated_tool_output: None,
             }
         );
         assert_eq!(
@@ -431,6 +452,25 @@ mod tests {
                 text: "Remember the bash cleanup note.".to_string(),
             }]
         );
+    }
+
+    #[test]
+    fn synchronous_post_tool_use_can_replace_output() {
+        let stdout = r#"{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":"summary\nlogs.txt"}}"#;
+        for (handler, expected) in [
+            (handler(), Some("summary\nlogs.txt")),
+            (handler_with_async(/*async*/ true), None),
+        ] {
+            let parsed = parse_completed(
+                &handler,
+                run_result(Some(0), stdout, ""),
+                Some("turn-1".to_string()),
+            );
+            assert_eq!(parsed.completed.run.status, HookRunStatus::Completed);
+            assert_eq!(parsed.data.updated_tool_output.as_deref(), expected);
+            assert!(!parsed.data.should_block);
+            assert!(parsed.data.feedback_messages_for_model.is_empty());
+        }
     }
 
     #[test]
@@ -448,6 +488,7 @@ mod tests {
                 should_block: false,
                 additional_contexts_for_model: Vec::new(),
                 feedback_messages_for_model: Vec::new(),
+                updated_tool_output: None,
             }
         );
         assert_eq!(parsed.completed.run.status, HookRunStatus::Failed);
@@ -489,6 +530,7 @@ mod tests {
                 should_block: true,
                 additional_contexts_for_model: Vec::new(),
                 feedback_messages_for_model: vec!["post hook says pause".to_string()],
+                updated_tool_output: None,
             }
         );
         assert_eq!(parsed.completed.run.status, HookRunStatus::Blocked);
@@ -512,6 +554,7 @@ mod tests {
                 should_block: false,
                 additional_contexts_for_model: Vec::new(),
                 feedback_messages_for_model: vec!["post-tool hook says stop".to_string()],
+                updated_tool_output: None,
             }
         );
         assert_eq!(parsed.completed.run.status, HookRunStatus::Stopped);
@@ -538,6 +581,7 @@ mod tests {
                 should_block: false,
                 additional_contexts_for_model: Vec::new(),
                 feedback_messages_for_model: vec!["PostToolUse hook stopped execution".to_string()],
+                updated_tool_output: None,
             }
         );
         assert_eq!(parsed.completed.run.status, HookRunStatus::Stopped);
@@ -564,6 +608,7 @@ mod tests {
                 should_block: false,
                 additional_contexts_for_model: Vec::new(),
                 feedback_messages_for_model: Vec::new(),
+                updated_tool_output: None,
             }
         );
         assert_eq!(parsed.completed.run.status, HookRunStatus::Completed);

@@ -514,6 +514,11 @@ impl ToolOutput for ExecCommandToolOutput {
         ))
     }
 
+    fn allows_post_tool_use_output_replacement(&self) -> bool {
+        // A tool call can succeed even when the command it ran reports failure.
+        self.process_id.is_none() && self.exit_code == Some(0)
+    }
+
     fn code_mode_result(&self, _payload: &ToolPayload) -> JsonValue {
         #[derive(Serialize)]
         struct UnifiedExecCodeModeResult {
